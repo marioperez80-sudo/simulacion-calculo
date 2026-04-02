@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulación Interactiva: Cálculo Diferencial Pro</title>
+    <!-- Librerías: Chart.js, Plugin de Zoom y Tailwind CSS -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            background-color: #f1f5f9;
+        }
+        .canvas-container {
+            position: relative;
+            height: 65vh;
+            width: 100%;
+            cursor: crosshair;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 20px;
+            width: 20px;
+            border-radius: 50%;
+            background: #3b82f6;
+            cursor: pointer;
+            box-shadow: 0 0 2px rgba(0,0,0,0.5);
+        }
+    </style>
+</head>
+<body class="p-2 md:p-6">
+    <div class="max-w-6xl mx-auto bg-white rounded-2xl shadow-2xl overflow-hidden">
+        <!-- Encabezado -->
+        <header class="bg-slate-800 text-white p-6">
+            <h1 class="text-2xl md:text-3xl font-bold">Laboratorio de Cálculo Diferencial</h1>
+            <p class="text-slate-300 text-sm md:text-base mt-1">Explora la relación entre funciones, tangentes y secantes en un entorno dinámico de 15x15.</p>
+        </header>
+
+        <div class="flex flex-col lg:flex-row">
+            <!-- Panel Lateral de Controles -->
+            <aside class="w-full lg:w-80 bg-slate-50 p-6 border-r border-slate-200 flex flex-col gap-6">
+                <div>
+                    <label class="block text-sm font-bold text-slate-700 mb-3 uppercase tracking-wider">
+                        Control de la Parábola
+                    </label>
+                    <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                        <span class="text-xs text-slate-500 block mb-1">Desplazamiento Vertical (k)</span>
+                        <div class="flex items-center gap-4">
+                            <input type="range" id="verticalShift" min="-20" max="20" step="0.1" value="0" 
+                                class="flex-grow h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer">
+                            <span id="kValue" class="font-mono font-bold text-blue-600 w-10 text-right">0</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="space-y-4">
+                    <label class="block text-sm font-bold text-slate-700 uppercase tracking-wider">Leyenda y Funciones</label>
+                    <div class="space-y-3">
+                        <div class="flex flex-col p-2 bg-blue-50 border-l-4 border-blue-500 rounded">
+                            <span class="text-[10px] font-bold text-blue-600 uppercase">Parábola</span>
+                            <span class="text-sm italic font-medium">f(x) = -0.5(x-2)² + 8 + k</span>
+                        </div>
+                        <div class="flex flex-col p-2 bg-red-50 border-l-4 border-red-500 rounded">
+                            <span class="text-[10px] font-bold text-red-600 uppercase">Secante Fija</span>
+                            <span class="text-sm italic font-medium">g(x) = 6</span>
+                        </div>
+                        <div class="flex flex-col p-2 bg-emerald-50 border-l-4 border-emerald-500 rounded">
+                            <span class="text-[10px] font-bold text-emerald-600 uppercase">Tangente Fija</span>
+                            <span class="text-sm italic font-medium">h(x) = 2x + 6</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mt-auto bg-amber-50 p-4 rounded-lg border border-amber-200 text-xs text-amber-900 leading-relaxed shadow-sm">
+                    <p class="font-bold mb-1">💡 Guía de uso:</p>
+                    <ul class="list-disc ml-4 space-y-1">
+                        <li><strong>Scroll:</strong> Zoom in/out.</li>
+                        <li><strong>Arrastrar:</strong> Mover el plano.</li>
+                        <li><strong>Hover:</strong> Ver coordenadas exactas.</li>
+                        <li><strong>Doble clic:</strong> Resetear vista (15x15).</li>
+                    </ul>
+                </div>
+                <button id="resetView" class="w-full py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-lg font-semibold transition-colors text-sm">
+                    Resetear Plano
+                </button>
+            </aside>
+
+            <!-- Área del Gráfico -->
+            <main class="flex-grow p-4 md:p-8 bg-white">
+                <div class="canvas-container">
+                    <canvas id="mathChart"></canvas>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <script>
+        const ctx = document.getElementById('mathChart').getContext('2d');
+        const kValueDisplay = document.getElementById('kValue');
+        const verticalShiftInput = document.getElementById('verticalShift');
+        const resetBtn = document.getElementById('resetView');
+
+        // Función para generar los puntos de las gráficas
+        const generateSeries = (k) => {
+            const data = { parabola: [], secante: [], tangente: [] };
+            // Generamos puntos con un rango extendido para soportar el zoom
+            for (let x = -30; x <= 30; x += 0.1) {
+                const xVal = parseFloat(x.toFixed(2));
+                
+                // Parábola
+                data.parabola.push({x: xVal, y: -0.5 * Math.pow(xVal - 2, 2) + 8 + parseFloat(k)});
+                
+                // Secante g(x) = 6
+                data.secante.push({x: xVal, y: 6});
+                
+                // Tangente h(x) = 2x + 6
+                data.tangente.push({x: xVal, y: 2 * xVal + 6});
+            }
+            return data;
+        };
+
+        const initialData = generateSeries(0);
+
+        const mathChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                datasets: [
+                    {
+                        label: 'f(x) Parábola',
+                        data: initialData.parabola,
+                        borderColor: '#3b82f6',
+                        borderWidth: 3,
+                        pointRadius: 0,
+                        tension: 0.1,
+                        fill: false
+                    },
+                    {
+                        label: 'g(x) Secante',
+                        data: initialData.secante,
+                        borderColor: '#ef4444',
+                        borderWidth: 2,
+                        borderDash: [6, 4],
+                        pointRadius: 0,
+                        fill: false
+                    },
+                    {
+                        label: 'h(x) Tangente',
+                        data: initialData.tangente,
+                        borderColor: '#10b981',
+                        borderWidth: 2,
+                        pointRadius: 0,
+                        fill: false
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: {
+                    mode: 'index',
+                    intersect: false,
+                },
+                scales: {
+                    x: {
+                        type: 'linear',
+                        position: 'center',
+                        min: -15, // Ajustado a 15
+                        max: 15,  // Ajustado a 15
+                        grid: { color: '#e2e8f0', lineWidth: 1 },
+                        title: { display: true, text: 'x', align: 'end' }
+                    },
+                    y: {
+                        type: 'linear',
+                        position: 'center',
+                        min: -15, // Ajustado a 15
+                        max: 15,  // Ajustado a 15
+                        grid: { color: '#e2e8f0', lineWidth: 1 },
+                        title: { display: true, text: 'y', align: 'end' }
+                    }
+                },
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        backgroundColor: 'rgba(15, 23, 42, 0.9)',
+                        padding: 12,
+                        titleFont: { size: 14 },
+                        bodyFont: { size: 13 },
+                        callbacks: {
+                            label: function(context) {
+                                return `${context.dataset.label}: (${context.parsed.x.toFixed(2)}, ${context.parsed.y.toFixed(2)})`;
+                            }
+                        }
+                    },
+                    zoom: {
+                        pan: {
+                            enabled: true,
+                            mode: 'xy',
+                        },
+                        zoom: {
+                            wheel: { enabled: true },
+                            pinch: { enabled: true },
+                            mode: 'xy',
+                        }
+                    }
+                }
+            }
+        });
+
+        // Evento del Slider
+        verticalShiftInput.addEventListener('input', (e) => {
+            const k = e.target.value;
+            kValueDisplay.innerText = k;
+            const newData = generateSeries(k);
+            mathChart.data.datasets[0].data = newData.parabola;
+            mathChart.update('none'); 
+        });
+
+        // Resetear vista
+        resetBtn.addEventListener('click', () => {
+            mathChart.resetZoom();
+        });
+
+        ctx.canvas.addEventListener('dblclick', () => {
+            mathChart.resetZoom();
+        });
+    </script>
+</body>
+</html>
